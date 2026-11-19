@@ -92,6 +92,7 @@
     // texto libre: posición del bloque en la slide (ftPos: "" = auto, o fila+columna "t/m/b"+"l/c/r")
     // y alineación de las líneas (ftAlign: left/center/right). Se guardan por pregunta.
     ftPos: "", ftAlign: "left", ftPosByQ: {}, ftAlignByQ: {},
+    cmpN: {},   // al comparar: n_total por año (para mostrarlo en la leyenda)
   };
   /* Mapas geográficos: comunas de la RM y regiones de Chile. Cada set trae polígonos (lon/lat) y sabe
      resolver una etiqueta de dato a su forma. «Comuna de residencia» usa el de comunas; «Región de
@@ -176,7 +177,10 @@
        entrada); los valores reales viven en v.vals, uno por año. */
     if (state.mode === "comparar" && state.cmp) {
       const c = state.cmp, last = c.years.length - 1, val = (z, i) => z.values[i] == null ? -1 : z.values[i];
-      state.meta.note = [P.N ? `n ${state.year} = ${P.N}` : "", unitLabel() === "%" ? "porcentaje" : "conteo"].filter(Boolean).join(" · ");
+      // n_total por cada año comparado (se muestra en la leyenda, junto al color de ese año)
+      const key = DatosEncuesta.baseOf(P.q); state.cmpN = {};
+      c.years.forEach(y => { const q = (DatosEncuesta.data[y] || []).find(x => DatosEncuesta.baseOf(x) === key); state.cmpN[y] = q ? DatosEncuesta.profile(q).N : null; });
+      state.meta.note = unitLabel() === "%" ? "porcentaje" : "conteo";
       return [...c.series].sort((a, b) => val(b, last) - val(a, last)).slice(0, MAX_ITEMS).map(z => ({ label: z.label, value: 1, vals: z.values }));
     }
     if (state.mode === "cambio" && state.cmp) {
@@ -1070,9 +1074,10 @@
       y += L.fr * .5; let x = L.pad;
       c.font = `400 ${MIN_FS}px "Necto Mono"`; c.textBaseline = "middle";
       L.legend.forEach((yr, j) => {
+        const nn = state.cmpN && state.cmpN[yr] != null ? `${yr} · n ${state.cmpN[yr]}` : String(yr);
         c.fillStyle = yearColor(j); c.beginPath(); c.arc(x + 6, y + 6, 6, 0, Math.PI * 2); c.fill();
-        c.fillStyle = P.ink; c.fillText(String(yr).toUpperCase(), x + 18, y + 6.5);
-        x += 18 + c.measureText(String(yr)).width + 22;
+        c.fillStyle = P.ink; c.fillText(nn.toUpperCase(), x + 18, y + 6.5);
+        x += 18 + c.measureText(nn).width + 22;
       });
     }
   }
