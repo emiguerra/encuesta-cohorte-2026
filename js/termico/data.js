@@ -81,8 +81,12 @@
       const cats = [], shown = {};
       P.numeric.forEach(i => { shown[i.base] = i.label; });
       profs.forEach(pp => pp.numeric.forEach(i => { if (!cats.includes(i.base)) cats.push(i.base); if (!shown[i.base]) shown[i.base] = i.label; }));
-      const series = cats.map(c => ({ label: shown[c], values: profs.map(pp => { const it = pp.numeric.find(i => i.base === c); return it ? val(pp, it) : null; }) }))
-        .filter(z => z.values.filter(v => v != null).length >= 2);
+      const built = cats.map(c => ({ label: shown[c], values: profs.map(pp => { const it = pp.numeric.find(i => i.base === c); return it ? val(pp, it) : null; }) }));
+      // debe haber AL MENOS una respuesta comparable (presente en 2+ años) para que tenga sentido comparar…
+      if (!built.some(z => z.values.filter(v => v != null).length >= 2)) return null;
+      // …pero se incluyen también las respuestas que existen en un solo año (ej. «No conforme» 2026):
+      // aparecen con hueco en los años donde no existen, para no perder esa información.
+      const series = built.filter(z => z.values.filter(v => v != null).length >= 1);
       if (!series.length) return null;
       const keep = yrs.map((_, i) => series.some(z => z.values[i] != null));
       if (keep.filter(Boolean).length < 2) return null;
