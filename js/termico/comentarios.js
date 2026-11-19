@@ -218,7 +218,7 @@
     if (!isReply) {
       const rep = el("button", "tm-clink", "Responder"); rep.type = "button"; rep.addEventListener("click", () => openReply(box, c.id)); acts.append(rep);
       const res = el("button", "tm-clink", c.estado === "Resuelto" ? "Reabrir" : "Resolver"); res.type = "button";
-      res.addEventListener("click", () => setEstado(c.id, c.estado === "Resuelto" ? "Abierto" : "Resuelto")); acts.append(res);
+      res.addEventListener("click", () => c.estado === "Resuelto" ? setEstado(c.id, "Abierto") : resolveWithReply(box, c.id)); acts.append(res);
     }
     const del = el("button", "tm-clink tm-cdel", "Eliminar"); del.type = "button";
     del.addEventListener("click", () => deleteComment(c.id)); acts.append(del);
@@ -231,6 +231,15 @@
     const t = el("textarea"); t.rows = 2; t.placeholder = "Responder…";
     const b = el("button", "tm-btn tm-csend", "Responder"); b.type = "button";
     b.addEventListener("click", () => { if (t.value.trim()) { addComment(t.value, parentId); rb.remove(); } });
+    rb.append(t, b); afterBox.append(rb); t.focus();
+  }
+  // Resolver dejando la respuesta visible en el hilo: la nota se guarda como reply y el comentario queda Resuelto.
+  function resolveWithReply(afterBox, id) {
+    if (afterBox.querySelector(".tm-c-replybox")) return;
+    const rb = el("div", "tm-c-replybox");
+    const t = el("textarea"); t.rows = 2; t.placeholder = "Respuesta: cómo se resolvió (opcional)…";
+    const b = el("button", "tm-btn tm-csend", "Responder y resolver"); b.type = "button";
+    b.addEventListener("click", async () => { const txt = t.value.trim(); rb.remove(); if (txt) await addComment(txt, id); setEstado(id, "Resuelto"); });
     rb.append(t, b); afterBox.append(rb); t.focus();
   }
   function renderThreads() {
