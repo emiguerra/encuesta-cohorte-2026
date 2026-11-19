@@ -180,7 +180,7 @@
       // n_total por cada año comparado (se muestra en la leyenda, junto al color de ese año)
       const key = DatosEncuesta.baseOf(P.q); state.cmpN = {};
       c.years.forEach(y => { const q = (DatosEncuesta.data[y] || []).find(x => DatosEncuesta.baseOf(x) === key); state.cmpN[y] = q ? DatosEncuesta.profile(q).N : null; });
-      state.meta.note = unitLabel() === "%" ? "porcentaje" : "conteo";
+      state.meta.note = "";   // la unidad ya se explica en «cómo leer»; el n de cada año va en la leyenda
       return [...c.series].sort((a, b) => val(b, last) - val(a, last)).slice(0, MAX_ITEMS).map(z => ({ label: z.label, value: 1, vals: z.values }));
     }
     if (state.mode === "cambio" && state.cmp) {
@@ -197,7 +197,7 @@
       return curate(out);
     }
     if (P.kind === "empty" || P.kind === "mixed") return [];
-    state.meta.note = [P.N ? `n = ${P.N}` : "", unitLabel() === "%" ? "porcentaje" : "conteo"].filter(Boolean).join(" · ");
+    state.meta.note = P.N ? `n = ${P.N}` : "";   // solo el N; la unidad (%/conteo) ya se explica en «cómo leer»
     return curate(P.numeric.map(i => ({ label: i.label || "Total", value: DatosEncuesta.val(P, i) })));
   }
 
