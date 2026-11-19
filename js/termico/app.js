@@ -757,9 +757,13 @@
   /* =================== Comparar años: todos los años en UN gráfico =================== */
   // un color por año, del color «Inicio» (año más antiguo) al «Final» (más reciente) de la paleta elegida
   const cmpYears = () => state.cmp ? state.cmp.years : [];
+  const lum = hex => { const h = x => parseInt(x, 16); return (0.299 * h(hex.slice(1, 3)) + 0.587 * h(hex.slice(3, 5)) + 0.114 * h(hex.slice(5, 7))) / 255; };
   function yearColor(j) {
-    const n = cmpYears().length, P = currentPal(), [a, b] = P.pairs[0];
-    return mixHex(a, b, n > 1 ? j / (n - 1) : 1);
+    const n = cmpYears().length, P = currentPal(), a = P.pairs[0][1];
+    // más contraste entre años: del color fundido con el fondo (año más antiguo) al color reforzado hacia
+    // el extremo opuesto al fondo (año más reciente). Así los tonos se separan en claro y en oscuro.
+    const lo = toneMix(a, P.bg, 0.52), hi = toneMix(a, lum(P.bg) < 0.5 ? "#ffffff" : "#000000", 0.40);
+    return mixHex(lo, hi, n > 1 ? j / (n - 1) : 1);
   }
   function mixHex(a, b, t) {
     const h = x => parseInt(x, 16), ca = [1, 3, 5].map(i => h(a.slice(i, i + 2))), cb = [1, 3, 5].map(i => h(b.slice(i, i + 2)));
