@@ -1026,8 +1026,8 @@
     const P = state.P; if (!P) return "";
     let a;
     if (state.mode === "comparar") {
-      const out = state.cmp && !state.cmp.years.includes(state.year) ? ` ${state.year} no se incluye: sus opciones no calzan con las de otros años.` : "";
-      a = `Cada color es un año: las mismas opciones, lado a lado. Solo aparecen las opciones que se repiten entre años.${out}`;
+      const out = state.cmp && !state.cmp.years.includes(state.year) ? ` ${state.year} no se incluye: sus respuestas no coinciden con las de los otros años.` : "";
+      a = `Cada color es un año. Se muestran solo las respuestas presentes en todos los años comparados; una respuesta que falta en algún año no se puede comparar y queda fuera.${out}`;
     }
     else if (state.mode === "cambio") { const [ya, yb] = state.cambioYears || ["", ""]; a = `Diferencia entre ${ya} y ${yb}, en ${state.isPct ? "puntos porcentuales" : "estudiantes"}: sobre 0 subió, bajo 0 bajó.`; }
     else if (P.kind === "value") a = state.isPct ? "Una sola cifra, leída contra el 100%." : "Una sola cifra.";
