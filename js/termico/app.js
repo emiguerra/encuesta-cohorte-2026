@@ -197,7 +197,7 @@
         if (ya == null) { ya = c.years[a]; yb = c.years[b]; state.cambioYears = [ya, yb]; }
         out.push({ label: z.label, value: z.values[b] - z.values[a] });
       });
-      state.meta.note = ya ? `Cambio ${ya} → ${yb} · ${unitLabel()}` : "";
+      state.meta.note = ya ? `Diferencia ${ya} → ${yb}` : "";
       return curate(out);
     }
     if (P.kind === "empty" || P.kind === "mixed") return [];
@@ -328,7 +328,7 @@
     $("#tm-mode").replaceChildren(
       btn("Valor", state.mode === "valor", () => setMode("valor")),
       btn("Comparar años", state.mode === "comparar", () => setMode("comparar"), { disabled: !state.cmp, title: state.cmp ? "Todos los años en un mismo gráfico" : "Esta pregunta no tiene otro año comparable" }),
-      btn("Cambio entre años", state.mode === "cambio", () => setMode("cambio"), { disabled: !state.cmp, title: state.cmp ? "Diferencia entre los dos últimos años" : "Esta pregunta no tiene un año anterior comparable" }));
+      btn("Diferencia entre años", state.mode === "cambio", () => setMode("cambio"), { disabled: !state.cmp, title: state.cmp ? "Diferencia (en puntos porcentuales) entre los dos últimos años" : "Esta pregunta no tiene un año anterior comparable" }));
     const sameAs = pr => ROLES.every(([r]) => pr[r] === state.colors[r]);
     $("#tm-pal").replaceChildren(...PRESETS.map(pr => {
       const b = btn("", sameAs(pr), () => { state.colors = { ...pr }; renderControls(); },
@@ -1032,7 +1032,7 @@
     if (state.mode === "comparar") {
       a = "Cada color es un año. Si una respuesta no existe en algún año, aparece sin barra en ese año.";
     }
-    else if (state.mode === "cambio") { const [ya, yb] = state.cambioYears || ["", ""]; a = `Diferencia entre ${ya} y ${yb}, en ${state.isPct ? "puntos porcentuales" : "estudiantes"}: sobre 0 subió, bajo 0 bajó.`; }
+    else if (state.mode === "cambio") { const [ya, yb] = state.cambioYears || ["", ""]; a = `Diferencia porcentual entre ${ya} y ${yb} (en ${state.isPct ? "puntos porcentuales" : "estudiantes"}): sobre 0 subió, bajo 0 bajó.`; }
     else if (P.kind === "value") a = state.isPct ? "Una sola cifra, leída contra el 100%." : "Una sola cifra.";
     else if (P.kind === "multi") a = "% de estudiantes que marcó cada opción. Respuesta múltiple: se podía marcar más de una, por eso suman más de 100%.";
     else if (P.kind === "single") a = "% de estudiantes que eligió cada opción (una por persona: suman 100%).";
