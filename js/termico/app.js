@@ -946,7 +946,8 @@
     if (!set) return;
     const mb = mapLayout().map; c.save(); c.beginPath(); c.rect(mb.x0, mb.y0, mb.x1 - mb.x0, mb.y1 - mb.y0); c.clip();
     c.fillStyle = "#fff";
-    items.forEach(o => { c.save(); c.globalAlpha = 0.35 + 0.65 * mapFrac(o.value, max); tracePath(c, o.com, f.proj); c.fill(); c.restore(); });
+    // sqrt: sube el extremo bajo para que las zonas con poca gente (norte/sur) igual se noten
+    items.forEach(o => { c.save(); c.globalAlpha = 0.42 + 0.58 * Math.sqrt(mapFrac(o.value, max)); tracePath(c, o.com, f.proj); c.fill(); c.restore(); });
     c.restore();
   }
   function overMapa(c, P) {
@@ -979,7 +980,7 @@
       const col = Math.floor(i / perCol), lx = lx0 + col * colW, ly = ly0 + (i - col * perCol) * rowH;
       c.fillStyle = P.ink; c.font = `500 ${fs * .8}px "Work Sans"`; c.textAlign = "left";
       c.fillText(String(i + 1), lx, ly + rowH / 2);
-      c.fillStyle = heatColor(mapFrac(o.value, max)); c.strokeStyle = P.grid; c.lineWidth = 1;
+      c.fillStyle = heatColor(Math.sqrt(mapFrac(o.value, max))); c.strokeStyle = P.grid; c.lineWidth = 1;
       roundRect(c, lx + fs, ly + rowH / 2 - chip / 2, chip, chip, 3); c.fill(); c.stroke();
       c.fillStyle = P.ink; c.fillText(clip(o.label, cols > 1 ? 12 : 18), lx + fs + chip + 7, ly + rowH / 2);
       c.textAlign = "right"; c.font = `600 ${fs * .85}px "Work Sans"`;
@@ -1308,10 +1309,18 @@
 
   /* Gráfico recomendado por tipo de dato: la tarjeta muestra UNA vista previa (no todas las formas);
      las demás quedan como chips que cambian la vista al pasar el mouse. */
+  // pregunta de distribución/rango: las categorías son mayormente numéricas con orden natural (edades)
+  function isDistribution(P) {
+    const labs = P.numeric.map(i => (i.label || "").trim()).filter(l => !/^otr|^resto/i.test(l));
+    if (labs.length < 3) return false;
+    const num = labs.filter(l => /\d/.test(l) && !isNaN(parseFloat(l))).length;
+    return num >= labs.length * 0.6;
+  }
   function recommendedForm(P) {
     const n = P.numeric.length;
     if (geoMatch(P)) return "mapa";                              // preguntas de comuna: mapa
     if (P.kind === "value") return "espiral";                    // una cifra: un anillo contra el 100
+    if (isDistribution(P)) return "paleta";                      // distribución (edades): barras ordenadas, no espiral
     if (P.kind === "multi" || n > 5) return "barras";            // ranking / muchas categorías: comparar largos
     if (P.kind === "counts") return "paleta";                    // conteos: altura exacta de cada uno
     if (n <= 3) return "rosa";                                   // pocas partes de un todo
