@@ -205,7 +205,7 @@
   function refreshWho() { const a = getAuthor(); panel._who.textContent = a ? `Comentas como ${a} ✎` : "Poner mi nombre ✎"; }
   const fmtDate = s => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("es-CL", { day: "2-digit", month: "short" }) + " " + d.toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" }); };
 
-  function commentCard(c, isReply, num) {
+  function commentCard(c, isReply, num, rootId) {
     const box = el("div", "tm-c" + (isReply ? " tm-c-reply" : "") + (c.estado === "Resuelto" ? " tm-c-done" : ""));
     box.dataset.id = c.id;
     const meta = el("div", "tm-c-meta");
@@ -215,8 +215,11 @@
     if (!isReply && c.estado === "Resuelto") meta.append(el("span", "tm-c-chip", "Resuelto"));
     box.append(meta, el("div", "tm-c-text", c.texto));
     const acts = el("div", "tm-c-acts");
+    // «Responder» en raíz y también en respuestas (la respuesta a una respuesta cuelga del mismo hilo),
+    // para poder seguir la conversación sin crear comentarios sueltos.
+    const rep = el("button", "tm-clink", "Responder"); rep.type = "button";
+    rep.addEventListener("click", () => openReply(box, isReply ? rootId : c.id)); acts.append(rep);
     if (!isReply) {
-      const rep = el("button", "tm-clink", "Responder"); rep.type = "button"; rep.addEventListener("click", () => openReply(box, c.id)); acts.append(rep);
       const res = el("button", "tm-clink", c.estado === "Resuelto" ? "Reabrir" : "Resolver"); res.type = "button";
       res.addEventListener("click", () => c.estado === "Resuelto" ? setEstado(c.id, "Abierto") : resolveWithReply(box, c.id)); acts.append(res);
     }
@@ -252,8 +255,8 @@
     if (!roots.length) listBox.append(el("p", "tm-cpanel-hint", "Sin comentarios todavía."));
     roots.forEach((r, i) => {
       const thread = el("div", "tm-c-thread"); thread.dataset.id = r.id;
-      thread.append(commentCard(r, false, i + 1));
-      list.filter(c => c.parent === r.id && vivo(c)).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).forEach(rep => thread.append(commentCard(rep, true)));
+      thread.append(commentCard(r, false, i + 1, r.id));
+      list.filter(c => c.parent === r.id && vivo(c)).sort((a, b) => (a.fecha < b.fecha ? -1 : 1)).forEach(rep => thread.append(commentCard(rep, true, null, r.id)));
       listBox.append(thread);
     });
   }
