@@ -706,6 +706,15 @@
       if (p.v.n != null) { c.save(); c.globalAlpha *= .55; c.font = `400 ${Math.max(MIN_FS - 1, 8)}px "Necto Mono"`; c.fillText(String(p.v.n), p.x, g.b.y1 + 16 + lines.length * catFs * 1.25 + 2); c.restore(); }
     });
     c.restore();
+    // Nombres de los ejes — regla de oro: el gráfico debe explicarse solo.
+    const uni = (state.P && state.P.numeric[0] && state.P.numeric[0].unidad) || "";
+    const yName = state.isPct ? "% de estudiantes" : (uni && uni !== "%" ? uni : "estudiantes");
+    c.save(); c.globalAlpha *= .6; c.fillStyle = P.ink; c.font = `400 ${MIN_FS}px "Necto Mono"`;
+    c.textAlign = "left"; c.textBaseline = "bottom";
+    c.fillText(yName.toUpperCase(), g.b.x0, g.b.y0 - 3);                 // eje de valor (vertical)
+    if (dist) { c.textAlign = "center"; c.textBaseline = "top";
+      c.fillText("EDAD", (g.b.x0 + g.b.x1) / 2, g.b.y1 + 16 + catFs * 1.25 + Math.max(MIN_FS - 1, 8) + 7); }  // eje de categoría (horizontal)
+    c.restore();
   }
   // Cifra en píldora, desplazada del punto (dir -1 arriba, +1 abajo) y unida a él por un trazo corto
   function pill(c, P, x, y, text, dir, clear) {
