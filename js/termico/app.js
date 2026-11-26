@@ -202,7 +202,8 @@
     }
     if (P.kind === "empty" || P.kind === "mixed") return [];
     state.meta.note = P.N ? `n = ${P.N}` : "";   // solo el N; la unidad (%/conteo) ya se explica en «cómo leer»
-    return curate(P.numeric.map(i => ({ label: i.label || "Total", value: DatosEncuesta.val(P, i) })));
+    // n = nº absoluto de estudiantes por opción (dato terciario, se muestra chico bajo la categoría)
+    return curate(P.numeric.map(i => ({ label: i.label || "Total", value: DatosEncuesta.val(P, i), n: state.isPct ? i.n : null })));
   }
 
   /* Los valores no saltan: cada item interpola hacia su nuevo valor; los que sobran se encogen a 0 y se van. */
@@ -210,8 +211,8 @@
   function applyItems(items, opts) {
     opts = opts || {};
     items.forEach((it, i) => {
-      if (state.vis[i]) Object.assign(state.vis[i], { label: it.label, target: it.value, vals: it.vals, dying: false, delay: i * (opts.stagger || 0) });
-      else state.vis.push({ label: it.label, cur: 0, target: it.value, vals: it.vals, dying: false, delay: i * (opts.stagger || 0) });
+      if (state.vis[i]) Object.assign(state.vis[i], { label: it.label, target: it.value, vals: it.vals, n: it.n, dying: false, delay: i * (opts.stagger || 0) });
+      else state.vis.push({ label: it.label, cur: 0, target: it.value, vals: it.vals, n: it.n, dying: false, delay: i * (opts.stagger || 0) });
     });
     for (let i = items.length; i < state.vis.length; i++) { state.vis[i].target = 0; state.vis[i].dying = true; }
     const vals = opts.domVals || (state.mode === "comparar" ? items.flatMap(i => (i.vals || []).filter(x => x != null)) : items.map(i => i.value));
@@ -625,6 +626,8 @@
     c.font = `500 ${fs}px "Work Sans"`;
     const pad = PAD(), xr = areaX1(), room = side > 0 ? xr - tx : side < 0 ? tx - pad : Math.min(xr - pad, 2 * Math.min(tx - pad, xr - tx));
     c.fillText(fitText(c, v.label, room), tx, yv + fs * 1.25);
+    // #1: nº absoluto de estudiantes, terciario y tenue
+    if (v.n != null) { c.globalAlpha *= .7; c.font = `400 ${fs * .8}px "Necto Mono"`; c.fillText(String(v.n), tx, yv + fs * 2.35); }
     c.restore();
   }
 
@@ -690,10 +693,18 @@
     c.beginPath(); c.moveTo(g.b.x0, g.y0); c.lineTo(g.b.x1, g.y0); c.stroke();
     c.restore();
     // categorías al pie, centradas bajo su columna
-    c.fillStyle = P.ink; c.font = `500 ${MIN_FS}px "Work Sans"`; c.textAlign = "center"; c.textBaseline = "top";
-    c.save(); c.globalAlpha *= .72;
+    const dist = state.P && isDistribution(state.P);
+    const catFs = dist ? MIN_FS + 3 : MIN_FS;   // #2: en distribución (edades) la categoría predomina sobre el %
+    c.fillStyle = P.ink; c.textAlign = "center"; c.textBaseline = "top";
+    c.save(); c.globalAlpha *= dist ? .92 : .72;
     // hasta dos líneas por categoría: cortar «Familiar/am…» dejaba la barra sin explicar
-    g.pts.forEach(p => wrap2(c, p.v.label, g.step * .92).forEach((l, i) => c.fillText(l, p.x, g.b.y1 + 16 + i * MIN_FS * 1.25)));
+    g.pts.forEach(p => {
+      c.font = `${dist ? 600 : 500} ${catFs}px "Work Sans"`;
+      const lines = wrap2(c, p.v.label, g.step * .92);
+      lines.forEach((l, i) => c.fillText(l, p.x, g.b.y1 + 16 + i * catFs * 1.25));
+      // #1: nº absoluto de estudiantes, dato terciario chico y tenue bajo la categoría (no sobre la barra)
+      if (p.v.n != null) { c.save(); c.globalAlpha *= .55; c.font = `400 ${Math.max(MIN_FS - 1, 8)}px "Necto Mono"`; c.fillText(String(p.v.n), p.x, g.b.y1 + 16 + lines.length * catFs * 1.25 + 2); c.restore(); }
+    });
     c.restore();
   }
   // Cifra en píldora, desplazada del punto (dir -1 arriba, +1 abajo) y unida a él por un trazo corto
@@ -1277,7 +1288,7 @@
       state.showTitle = !!opts.title; state.playing = false; state.message = "";
       state.meta = { title: q.pregunta, crumb: [year, q.familia].filter(Boolean).join(" · "), note: "" };
       const items = buildItems();
-      state.vis = items.map(it => ({ label: it.label, cur: it.value, target: it.value, delay: 0 }));
+      state.vis = items.map(it => ({ label: it.label, cur: it.value, target: it.value, n: it.n, delay: 0 }));
       state.dom = state.domT = domainFor(items.map(i => i.value)); state.signed = state.dom.min < 0;
       if (!availableForms().includes(form)) state.form = recommendedForm(state.P);
       out = target; ctx = target.getContext("2d"); W = target.width; H = target.height; DPR = 1;
