@@ -163,8 +163,12 @@
     if (items.length <= MAX_ITEMS) return items;
     const sorted = [...items].sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
     if (state.mode === "cambio") return sorted.slice(0, MAX_ITEMS + 2);
+    // Respuesta múltiple: sumar las opciones menores NO significa nada (la misma persona cuenta en varias,
+    // por eso suman >100%). Se muestran solo las más marcadas; el aviso de cuántas quedan fuera va en «cómo leer».
+    if (state.P && state.P.kind === "multi") return sorted.slice(0, MAX_ITEMS);
+    // Donde la suma SÍ es válida (una respuesta por persona), se mantiene el agregado, ahora llamado «Resto».
     const top = sorted.slice(0, MAX_ITEMS - 1);
-    top.push({ label: `Otros (${sorted.length - top.length})`, value: sorted.slice(MAX_ITEMS - 1).reduce((a, i) => a + i.value, 0) });
+    top.push({ label: `Resto (${sorted.length - top.length})`, value: sorted.slice(MAX_ITEMS - 1).reduce((a, i) => a + i.value, 0) });
     return top;
   }
 
@@ -1035,7 +1039,8 @@
     else if (P.kind === "partial") a = "% de estudiantes por opción.";
     else a = "Número de estudiantes por opción.";
     const key = { espiral: "El largo de cada arco es el valor (escala en el borde).", rosa: "El área de cada pétalo es el valor.", nube: "La distancia al centro es el valor.", mapa: "Cada zona se colorea según su valor; los agregados («Otras comunas», «Otras regiones») no se ubican en el mapa." }[state.form] || "";
-    const otros = state.vis.some(v => /^Otros \(/.test(v.label)) ? "«Otros» suma las opciones menores." : "";
+    const otros = state.vis.some(v => /^Resto \(/.test(v.label)) ? "«Resto» agrupa las opciones menores."
+      : (P.kind === "multi" && P.numeric.length > MAX_ITEMS) ? `Se muestran las ${MAX_ITEMS} opciones más marcadas.` : "";
     return [a, key, otros].filter(Boolean).join(" ");
   }
   function subLayout(c) {
