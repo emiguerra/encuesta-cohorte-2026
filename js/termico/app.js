@@ -620,7 +620,7 @@
     const vert = side ? 0 : (sa < 0 ? -1 : 1);
     const yv = side ? y2 - fs * .6 : y2 + vert * fs * (vert < 0 ? 2.1 : .9);
     c.textBaseline = "middle";
-    c.font = `500 ${fs * 1.2}px "Work Sans"`; c.fillText(fmt(v.cur), tx, yv);
+    c.font = `500 ${fs * 1.2}px "Work Sans"`; c.fillText(fmt(v.cur) + (state.isPct ? "%" : ""), tx, yv);
     c.save(); c.globalAlpha *= .72;
     c.font = `500 ${fs}px "Work Sans"`;
     const pad = PAD(), xr = areaX1(), room = side > 0 ? xr - tx : side < 0 ? tx - pad : Math.min(xr - pad, 2 * Math.min(tx - pad, xr - tx));
