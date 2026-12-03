@@ -78,7 +78,7 @@
       const seen = new Set(fromSheet.map(c => c.id));
       const kept = all.filter(c => c._pending && !seen.has(c.id));
       all = fromSheet.concat(kept);
-      reindex(); if (panel && !panel.hidden) renderThreads(); renderPins(); decorateGallery(); updateButton();
+      reindex(); if (panel && !panel.hidden && !listBox.querySelector(".tm-c-replybox")) renderThreads(); renderPins(); decorateGallery(); updateButton();
     } catch (e) { console.warn("[comentarios] load", e); }
   }
   function reindex() { byChart = new Map(); all.forEach(c => { const k = key(c.anio, c.metrica); if (!byChart.has(k)) byChart.set(k, []); byChart.get(k).push(c); }); }

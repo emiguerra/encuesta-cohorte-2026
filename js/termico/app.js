@@ -144,7 +144,7 @@
   const clip = (s, n) => s.length > n ? s.slice(0, Math.max(1, n - 1)) + "…" : s;
   function fmt(v) {
     const sign = state.mode === "cambio" && v > 0.05 ? "+" : "";
-    const a = Math.abs(v), s = a >= 10 || !state.isPct ? String(Math.round(v)) : v.toFixed(1).replace(".", ",");
+    const a = Math.abs(v), s = a >= 10 || !state.isPct ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "").replace(".", ",");
     return sign + s;
   }
   const unitLabel = () => state.mode === "cambio" ? (state.isPct ? "puntos porcentuales" : "diferencia") : (state.isPct ? "%" : "n");
@@ -282,10 +282,7 @@
     // también las de una sola cifra: «Presencia digital» 2024 trae solo «Sí», pero se compara con el «Sí» de otros años
     state.cmp = (P.kind !== "empty" && P.kind !== "mixed") ? DatosEncuesta.yearSeries(P) : null;
     if (!state.cmp && state.mode !== "valor") state.mode = "valor";
-    state.free = state.freeByQ[year + "|" + pregunta] || ""; $("#tm-free").value = state.free;
-    const fk = year + "|" + pregunta;
-    state.ftPos = state.ftPosByQ[fk] || ""; state.ftAlign = state.ftAlignByQ[fk] || "left";
-    if (window._renderFtControls) window._renderFtControls();
+    loadFreeText();
     state.meta.title = q.pregunta;
     state.meta.enun = (q.enunciado_original || "").trim();
     state.meta.crumb = state.meta.baseCrumb = [year, q.familia].filter(Boolean).join(" · ");
@@ -366,21 +363,30 @@
     replay();
     renderControls();
   }
+  // texto libre, posición y alineación: uno por pregunta Y por vista (valor, comparar, diferencia)
+  const freeKey = (year, q) => year + "|" + q + "|" + state.mode;
+  function loadFreeText() {
+    const k = freeKey(state.year, state.q);
+    state.free = state.freeByQ[k] || ""; $("#tm-free").value = state.free;
+    state.ftPos = state.ftPosByQ[k] || ""; state.ftAlign = state.ftAlignByQ[k] || "left";
+    if (window._renderFtControls) window._renderFtControls();
+  }
   function setMode(m) {
     if (m === state.mode) return;
     state.mode = m;
+    loadFreeText();
     if (state.playing) stopPlay(); else applyItems(buildItems(), { stagger: STAGGER });
     if (m === "comparar") replay();  // el factor de entrada parte de 0 (si no, heredaría el valor anterior)
   }
   $("#tm-play").addEventListener("click", () => state.playing ? stopPlay() : startPlay());
-  // texto libre: se guarda por pregunta; al escribir, el slide se rediagrama solo (ver freeLayout)
-  $("#tm-free").addEventListener("input", e => { state.free = e.target.value; if (state.q) state.freeByQ[state.year + "|" + state.q] = state.free; });
+  // texto libre: se guarda por pregunta y vista; al escribir, el slide se rediagrama solo (ver freeLayout)
+  $("#tm-free").addEventListener("input", e => { state.free = e.target.value; if (state.q) state.freeByQ[freeKey(state.year, state.q)] = state.free; });
   /* Controles del texto libre: posición del bloque en la slide (grilla 3×3) y alineación de líneas.
      El loop de dibujo (tick) redibuja solo, así que basta con actualizar el estado. */
   (function ftControls() {
     const box = $("#tm-free-align"); if (!box) return;
     const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-    const save = () => { if (!state.q) return; const fk = state.year + "|" + state.q; state.ftPosByQ[fk] = state.ftPos; state.ftAlignByQ[fk] = state.ftAlign; };
+    const save = () => { if (!state.q) return; const fk = freeKey(state.year, state.q); state.ftPosByQ[fk] = state.ftPos; state.ftAlignByQ[fk] = state.ftAlign; };
 
     const grid = mk("div", "tm-fa-grid"); grid.setAttribute("role", "group"); grid.setAttribute("aria-label", "Posición del texto en la slide");
     ["tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br"].forEach(p => {
@@ -627,7 +633,7 @@
     const pad = PAD(), xr = areaX1(), room = side > 0 ? xr - tx : side < 0 ? tx - pad : Math.min(xr - pad, 2 * Math.min(tx - pad, xr - tx));
     c.fillText(fitText(c, v.label, room), tx, yv + fs * 1.25);
     // #1: nº absoluto de estudiantes, terciario y tenue
-    if (v.n != null) { c.globalAlpha *= .7; c.font = `400 ${fs * .8}px "Necto Mono"`; c.fillText(String(v.n), tx, yv + fs * 2.35); }
+    if (v.n != null) { c.globalAlpha *= .7; c.font = `400 ${fs * .8}px "Necto Mono"`; c.fillText(v.n + " est.", tx, yv + fs * 2.35); }
     c.restore();
   }
 
@@ -703,7 +709,7 @@
       const lines = wrap2(c, p.v.label, g.step * .92);
       lines.forEach((l, i) => c.fillText(l, p.x, g.b.y1 + 16 + i * catFs * 1.25));
       // #1: nº absoluto de estudiantes, dato terciario chico y tenue bajo la categoría (no sobre la barra)
-      if (p.v.n != null) { c.save(); c.globalAlpha *= .55; c.font = `400 ${Math.max(MIN_FS - 1, 8)}px "Necto Mono"`; c.fillText(String(p.v.n), p.x, g.b.y1 + 16 + lines.length * catFs * 1.25 + 2); c.restore(); }
+      if (p.v.n != null) { c.save(); c.globalAlpha *= .55; c.font = `400 ${Math.max(MIN_FS - 1, 8)}px "Necto Mono"`; c.fillText(p.v.n + " est.", p.x, g.b.y1 + 16 + lines.length * catFs * 1.25 + 2); c.restore(); }
     });
     c.restore();
     // Nombres de los ejes — regla de oro: el gráfico debe explicarse solo.
@@ -895,7 +901,7 @@
   function heatColor(fr) {
     const [a, b] = currentPal().pairs[0];
     const mix = (x, y, t) => Math.round(parseInt(x, 16) * (1 - t) + parseInt(y, 16) * t);
-    const f = Math.max(.25, fr);  // mismo piso que la máscara
+    const f = Math.max(.08, fr);  // piso: el chip chico no se funde con el fondo
     return "#" + [1, 3, 5].map(i => mix(a.slice(i, i + 2), b.slice(i, i + 2), f).toString(16).padStart(2, "0")).join("");
   }
   // caja del mapa: deja espacio para la leyenda (columna a la derecha en apaisado, bloque abajo en vertical)
@@ -966,8 +972,8 @@
     if (!set) return;
     const mb = mapLayout().map; c.save(); c.beginPath(); c.rect(mb.x0, mb.y0, mb.x1 - mb.x0, mb.y1 - mb.y0); c.clip();
     c.fillStyle = "#fff";
-    // sqrt: sube el extremo bajo para que las zonas con poca gente (norte/sur) igual se noten
-    items.forEach(o => { c.save(); c.globalAlpha = 0.42 + 0.58 * Math.sqrt(mapFrac(o.value, max)); tracePath(c, o.com, f.proj); c.fill(); c.restore(); });
+    // escala lineal: la zona dominante se separa del resto; el piso mantiene visibles las zonas chicas
+    items.forEach(o => { c.save(); c.globalAlpha = 0.28 + 0.72 * mapFrac(o.value, max); tracePath(c, o.com, f.proj); c.fill(); c.restore(); });
     c.restore();
   }
   function overMapa(c, P) {
@@ -1000,7 +1006,7 @@
       const col = Math.floor(i / perCol), lx = lx0 + col * colW, ly = ly0 + (i - col * perCol) * rowH;
       c.fillStyle = P.ink; c.font = `500 ${fs * .8}px "Work Sans"`; c.textAlign = "left";
       c.fillText(String(i + 1), lx, ly + rowH / 2);
-      c.fillStyle = heatColor(Math.sqrt(mapFrac(o.value, max))); c.strokeStyle = P.grid; c.lineWidth = 1;
+      c.fillStyle = heatColor(mapFrac(o.value, max)); c.strokeStyle = P.grid; c.lineWidth = 1;
       roundRect(c, lx + fs, ly + rowH / 2 - chip / 2, chip, chip, 3); c.fill(); c.stroke();
       c.fillStyle = P.ink; c.fillText(clip(o.label, cols > 1 ? 12 : 18), lx + fs + chip + 7, ly + rowH / 2);
       c.textAlign = "right"; c.font = `600 ${fs * .85}px "Work Sans"`;
@@ -1291,7 +1297,7 @@
       state.cmp = (state.P.kind !== "empty" && state.P.kind !== "mixed") ? DatosEncuesta.yearSeries(state.P) : null;
       if (colors) state.colors = colors;
       state.noBg = false; state.free = opts.free || ""; state.chartOnly = false;
-      const fk = year + "|" + q.pregunta;
+      const fk = freeKey(year, q.pregunta);
       state.ftPos = opts.ftPos != null ? opts.ftPos : (state.ftPosByQ[fk] || "");
       state.ftAlign = opts.ftAlign != null ? opts.ftAlign : (state.ftAlignByQ[fk] || "left");
       state.showTitle = !!opts.title; state.playing = false; state.message = "";
@@ -1351,7 +1357,7 @@
     if (!P.numeric.length) return "";
     const real = P.numeric.filter(i => !/^otr[oa]s?\b/i.test(i.label || ""));
     const top = [...(real.length ? real : P.numeric)].sort((a, b) => DatosEncuesta.val(P, b) - DatosEncuesta.val(P, a))[0], v = DatosEncuesta.val(P, top);
-    const num = (Math.abs(v) >= 10 ? String(Math.round(v)) : v.toFixed(1).replace(".", ",")) + (P.isPct ? "%" : "");
+    const num = (Math.abs(v) >= 10 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "").replace(".", ",")) + (P.isPct ? "%" : "");
     return [top.label, num].filter(Boolean).join(" · ");
   }
 
