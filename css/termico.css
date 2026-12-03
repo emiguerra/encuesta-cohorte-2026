@@ -237,6 +237,7 @@ body.view-editor .tm-gallery { display: none; }
 @media (max-width: 640px) { .tm-cpanel { width: 100vw; max-width: 100vw; } }
 
 /* ============== Posición y alineación del texto libre ============== */
+.tm-par { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: #9a9a94; }
 .tm-free-status { font: 400 11px var(--f-mono); color: #9a9a94; padding: 4px 0 0 62px; min-height: 18px; }
 .tm-free-align { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; padding: 8px 0 2px 62px; }
 .tm-fa-label { font: 400 10px var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: #9a9a94; }

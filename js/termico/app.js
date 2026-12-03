@@ -88,7 +88,7 @@
     form: "espiral", colors: { ...PRESETS[0] }, ratio: "16:9", showTitle: false, noBg: false, playing: false, playT: 0, playIdx: 0, playPhase: 0,
     vis: [], dom: { min: 0, max: 1 }, domT: { min: 0, max: 1 }, isPct: false, signed: false,
     meta: { title: "Elige una pregunta", crumb: "", note: "" }, message: "Cargando datos del Sheet…",
-    free: "", freeByQ: {}, sub: null, ft: null, cambioYears: null, chartOnly: false,
+    free: "", freeByQ: {}, sub: null, ft: null, cambioYears: null, par: null, verAnios: null, chartOnly: false,
     // texto libre: posición del bloque en la slide (ftPos: "" = auto, o fila+columna "t/m/b"+"l/c/r")
     // y alineación de las líneas (ftAlign: left/center/right). Se guardan por pregunta.
     ftPos: "", ftAlign: "left", ftPosByQ: {}, ftAlignByQ: {},
@@ -183,7 +183,10 @@
        Categorías fijas: las 8 mayores del último año. v.cur pasa a ser un factor 0→1 (la animación de
        entrada); los valores reales viven en v.vals, uno por año. */
     if (state.mode === "comparar" && state.cmp) {
-      const c = state.cmp, last = c.years.length - 1, val = (z, i) => z.values[i] == null ? -1 : z.values[i];
+      // solo los años encendidos; las respuestas que no existen en ninguno de ellos se omiten
+      const years = cmpYears(), idx = years.map(y => state.cmp.years.indexOf(y));
+      const c = { years, series: state.cmp.series.map(z => ({ label: z.label, values: idx.map(i => z.values[i]) })).filter(z => z.values.some(v => v != null)) };
+      const last = c.years.length - 1, val = (z, i) => z.values[i] == null ? -1 : z.values[i];
       // n_total por cada año comparado (se muestra en la leyenda, junto al color de ese año)
       const key = DatosEncuesta.baseOf(P.q); state.cmpN = {};
       c.years.forEach(y => { const q = (DatosEncuesta.data[y] || []).find(x => DatosEncuesta.baseOf(x) === key); state.cmpN[y] = q ? DatosEncuesta.profile(q).N : null; });
@@ -192,13 +195,11 @@
     }
     if (state.mode === "cambio" && state.cmp) {
       const c = state.cmp, out = [];
-      let ya = null, yb = null;
+      const [ya, yb] = parAnios();
+      const a = c.years.indexOf(ya), b = c.years.indexOf(yb);
+      state.cambioYears = [ya, yb];
       c.series.forEach(z => {
-        const idx = z.values.map((v, i) => v != null ? i : -1).filter(i => i >= 0);
-        if (idx.length < 2) return;
-        const a = idx[idx.length - 2], b = idx[idx.length - 1];
-        if (ya == null) { ya = c.years[a]; yb = c.years[b]; state.cambioYears = [ya, yb]; }
-        out.push({ label: z.label, value: z.values[b] - z.values[a] });
+        if (z.values[a] != null && z.values[b] != null) out.push({ label: z.label, value: z.values[b] - z.values[a] });
       });
       state.meta.note = ya ? `Diferencia ${ya} → ${yb}` : "";
       return porEdad(curate(out));
@@ -281,7 +282,7 @@
     const q = (DatosEncuesta.data[year] || []).find(x => x.pregunta === pregunta);
     if (!q) return;
     const P = DatosEncuesta.profile(q);
-    state.year = year; state.q = pregunta; state.P = P;
+    state.year = year; state.q = pregunta; state.P = P; state.par = null; state.verAnios = null;
     // también las de una sola cifra: «Presencia digital» 2024 trae solo «Sí», pero se compara con el «Sí» de otros años
     state.cmp = (P.kind !== "empty" && P.kind !== "mixed") ? DatosEncuesta.yearSeries(P) : null;
     if (!state.cmp && state.mode !== "valor") state.mode = "valor";
@@ -315,6 +316,43 @@
     b.addEventListener("click", onClick);
     return b;
   }
+  // par de años de «Diferencia entre años»: el elegido, o por defecto los dos últimos
+  const parDefecto = () => state.cmp.years.slice(-2);
+  const parAnios = () => state.par && state.par.every(y => state.cmp.years.includes(y)) ? state.par : parDefecto();
+  function elegirPar(i, y) {
+    const par = [...parAnios()];
+    if (par[1 - i] === y) par[1 - i] = par[i];          // elegir el año del otro lado los intercambia
+    par[i] = y; par.sort();                              // la diferencia siempre va del año antiguo al nuevo
+    state.par = par.join() === parDefecto().join() ? null : par;
+    loadFreeText(); applyItems(buildItems(), { stagger: STAGGER }); renderControls();
+  }
+  function selectorPar() {
+    const box = document.createElement("span"); box.className = "tm-par";
+    parAnios().forEach((actual, i) => {
+      const sel = document.createElement("select"); sel.className = "tm-btn"; sel.setAttribute("aria-label", i ? "Año final" : "Año inicial");
+      state.cmp.years.forEach(y => sel.add(new Option(y, y, false, y === actual)));
+      sel.addEventListener("change", () => elegirPar(i, sel.value));
+      if (i) box.append("→");
+      box.append(sel);
+    });
+    return box;
+  }
+  // «Comparar años»: encender o apagar años (mínimo dos); todos encendidos es el estado normal
+  function alternarAnio(y) {
+    const on = cmpYears(), next = state.cmp.years.filter(x => x === y ? !on.includes(x) : on.includes(x));
+    if (next.length < 2) return;
+    state.verAnios = next.length === state.cmp.years.length ? null : next;
+    loadFreeText(); applyItems(buildItems(), { stagger: STAGGER }); replay(); renderControls();
+  }
+  function selectorAnios() {
+    const box = document.createElement("span"); box.className = "tm-par tm-anios";
+    const on = cmpYears();
+    state.cmp.years.forEach(y => {
+      const activo = on.includes(y), minimo = activo && on.length <= 2;
+      box.append(btn(y, activo, () => alternarAnio(y), { title: minimo ? "Se necesitan al menos dos años" : activo ? "Ocultar " + y : "Mostrar " + y }));
+    });
+    return box;
+  }
   const CMP_FORMS = ["barras", "paleta", "linea", "espiral"];  // en Comparar años: formas donde los años conviven sin taparse
   function availableForms() {
     const geo = state.P && geoMatch(state.P);
@@ -329,7 +367,9 @@
     $("#tm-mode").replaceChildren(
       btn("Valor", state.mode === "valor", () => setMode("valor")),
       btn("Comparar años", state.mode === "comparar", () => setMode("comparar"), { disabled: !state.cmp, title: state.cmp ? "Todos los años en un mismo gráfico" : "Esta pregunta no tiene otro año comparable" }),
-      btn("Diferencia entre años", state.mode === "cambio", () => setMode("cambio"), { disabled: !state.cmp, title: state.cmp ? "Diferencia (en puntos porcentuales) entre los dos últimos años" : "Esta pregunta no tiene un año anterior comparable" }));
+      btn("Diferencia entre años", state.mode === "cambio", () => setMode("cambio"), { disabled: !state.cmp, title: state.cmp ? "Diferencia (en puntos porcentuales) entre dos años" : "Esta pregunta no tiene un año anterior comparable" }));
+    if (state.mode === "cambio" && state.cmp) $("#tm-mode").append(selectorPar());
+    if (state.mode === "comparar" && state.cmp) $("#tm-mode").append(selectorAnios());
     const sameAs = pr => ROLES.every(([r]) => pr[r] === state.colors[r]);
     $("#tm-pal").replaceChildren(...PRESETS.map(pr => {
       const b = btn("", sameAs(pr), () => { state.colors = { ...pr }; renderControls(); },
@@ -367,7 +407,7 @@
     renderControls();
   }
   // texto libre, posición y alineación: uno por pregunta Y por vista (valor, comparar, diferencia)
-  const freeKey = (year, q) => year + "|" + q + "|" + state.mode;
+  const freeKey = (year, q) => year + "|" + q + "|" + state.mode + (state.mode === "cambio" && state.par ? ":" + state.par.join("-") : state.mode === "comparar" && state.verAnios ? ":" + state.verAnios.join("-") : "");
   function loadFreeText() {
     const k = freeKey(state.year, state.q);
     state.free = state.freeByQ[k] || ""; $("#tm-free").value = state.free;
@@ -384,7 +424,7 @@
   }
   $("#tm-play").addEventListener("click", () => state.playing ? stopPlay() : startPlay());
   // texto libre: se guarda por pregunta y vista; al escribir, el slide se rediagrama solo (ver freeLayout)
-  const shareFreeText = () => { if (state.q && window.Comentarios) window.Comentarios.guardarTexto(state.year, state.q, state.mode, { texto: state.free, pos: state.ftPos, align: state.ftAlign }); };
+  const shareFreeText = () => { if (state.q && window.Comentarios) window.Comentarios.guardarTexto(state.year, state.q, freeKey(state.year, state.q).split("|").pop(), { texto: state.free, pos: state.ftPos, align: state.ftAlign }); };
   $("#tm-free").addEventListener("input", e => { state.free = e.target.value; if (state.q) { state.freeByQ[freeKey(state.year, state.q)] = state.free; shareFreeText(); } });
   // lo que llega del Sheet (cada lectura de comentarios); la clave es la misma que freeKey
   window.TextoLibre = { aplicar(m) {
@@ -800,14 +840,14 @@
 
   /* =================== Comparar años: todos los años en UN gráfico =================== */
   // un color por año, del color «Inicio» (año más antiguo) al «Final» (más reciente) de la paleta elegida
-  const cmpYears = () => state.cmp ? state.cmp.years : [];
+  const cmpYears = () => !state.cmp ? [] : state.verAnios ? state.cmp.years.filter(y => state.verAnios.includes(y)) : state.cmp.years;
   const lum = hex => { const h = x => parseInt(x, 16); return (0.299 * h(hex.slice(1, 3)) + 0.587 * h(hex.slice(3, 5)) + 0.114 * h(hex.slice(5, 7))) / 255; };
   function yearColor(j) {
-    const n = cmpYears().length, P = currentPal(), a = P.pairs[0][1];
+    const n = state.cmp ? state.cmp.years.length : 0, P = currentPal(), a = P.pairs[0][1];
     // más contraste entre años: del color fundido con el fondo (año más antiguo) al color reforzado hacia
     // el extremo opuesto al fondo (año más reciente). Así los tonos se separan en claro y en oscuro.
     const lo = toneMix(a, P.bg, 0.52), hi = toneMix(a, lum(P.bg) < 0.5 ? "#ffffff" : "#000000", 0.40);
-    return mixHex(lo, hi, n > 1 ? j / (n - 1) : 1);
+    return mixHex(lo, hi, n > 1 ? state.cmp.years.indexOf(cmpYears()[j]) / (n - 1) : 1);
   }
   function mixHex(a, b, t) {
     const h = x => parseInt(x, 16), ca = [1, 3, 5].map(i => h(a.slice(i, i + 2))), cb = [1, 3, 5].map(i => h(b.slice(i, i + 2)));
