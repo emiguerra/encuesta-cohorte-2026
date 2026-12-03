@@ -67,7 +67,9 @@
       const h = rows[0].map(s => s.trim()); const ix = k => h.indexOf(k);
       const I = { id: ix("id"), fecha: ix("fecha"), autor: ix("autor"), anio: ix("anio"), metrica: ix("metrica"), forma: ix("forma"), texto: ix("texto"), parent: ix("parent"), estado: ix("estado") };
       if (I.texto < 0 || I.metrica < 0) return;
-      const fromSheet = rows.slice(1).filter(r => (r[I.id] || "").trim() !== "").map(r => {
+      const validas = rows.slice(1).filter(r => (r[I.id] || "").trim() !== "");
+      syncTextos(validas.filter(r => esTexto(r[I.forma])), I);
+      const fromSheet = validas.filter(r => !esTexto(r[I.forma])).map(r => {
         const f = parseForma((r[I.forma] || "").trim());
         return {
           id: (r[I.id] || "").trim(), fecha: (r[I.fecha] || "").trim(), autor: (r[I.autor] || "").trim(),
@@ -87,11 +89,48 @@
   const openRoots = (y, m) => rootsOf(y, m).filter(c => c.estado !== "Resuelto").length;
   const totalRoots = (y, m) => rootsOf(y, m).length;
 
+  /* ---------- texto libre compartido ----------
+     Reusa la pestaña y el endpoint de comentarios: cada guardado es una fila con forma
+     «__texto:vista|posición|alineación». Manda la más reciente; las anteriores quedan de historial. */
+  const TXT = "__texto:";
+  const esTexto = f => (f || "").trim().startsWith(TXT);
+  const porGuardar = new Map();                                   // clave → { v, timer, enviado }
+  const claveTexto = (y, m, vista) => y + "|" + m + "|" + vista;
+  const igual = (a, b) => a.texto === b.texto && a.pos === b.pos && a.align === b.align;
+  const avisar = msg => { const n = document.getElementById("tm-free-status"); if (n) n.textContent = msg; };
+
+  function syncTextos(rows, I) {
+    const m = new Map();                                          // appendRow: el orden de filas es cronológico
+    rows.forEach(r => {
+      const [vista, pos, align] = r[I.forma].trim().slice(TXT.length).split("|");
+      m.set(claveTexto((r[I.anio] || "").trim(), (r[I.metrica] || "").trim(), vista), { texto: (r[I.texto] || "").trim(), pos: pos || "", align: align || "left" });
+    });
+    porGuardar.forEach((p, k) => {                                // lo local manda hasta que el Sheet lo confirme
+      if (p.enviado && m.has(k) && igual(m.get(k), p.v)) { porGuardar.delete(k); avisar("Guardado en el Sheet"); }
+      else m.set(k, p.v);
+    });
+    if (window.TextoLibre) window.TextoLibre.aplicar(m);
+  }
+  function guardarTexto(year, metrica, vista, v) {
+    const k = claveTexto(year, metrica, vista), prev = porGuardar.get(k);
+    if (prev) clearTimeout(prev.timer);
+    const p = { v: { texto: v.texto.trim(), pos: v.pos || "", align: v.align || "left" }, enviado: false };
+    p.send = async () => {
+      clearTimeout(p.timer); if (p.enviado) return; p.enviado = true;
+      const ok = await post({ action: "add", id: "t" + Date.now() + Math.floor(Math.random() * 1e4), autor: getAuthor(), anio: String(year), metrica,
+        forma: TXT + [vista, p.v.pos, p.v.align].join("|"), texto: p.v.texto, parent: "" });
+      if (ok) reconcile(); else { p.enviado = false; avisar("No se pudo guardar"); }
+    };
+    p.timer = setTimeout(p.send, 1500);
+    porGuardar.set(k, p); avisar("Guardando…");
+  }
+  const guardarPendientes = () => porGuardar.forEach(p => p.send());
+
   /* ---------- escribir ---------- */
   async function post(payload) {
     if (!cfg.commentsUrl) { alert("Falta configurar el endpoint de comentarios (commentsUrl en js/termico/config.js)."); return false; }
     try {
-      await fetch(cfg.commentsUrl, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      await fetch(cfg.commentsUrl, { method: "POST", mode: "no-cors", keepalive: true, headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(Object.assign({ token: cfg.commentsToken || "" }, payload)) });
       return true;
     } catch (e) { console.warn("[comentarios] post", e); alert("No se pudo guardar el comentario."); return false; }
@@ -299,12 +338,13 @@
     cur = { year: String(year), metrica: String(metrica), enun: enun || "", forma: forma || "" };
     clearAnchor(); updateButton(); if (panel && !panel.hidden) renderThreads(); renderPins();
   }
-  window.Comentarios = { onChart, decorateGallery, load, toggle: () => toggle(), reposition };
+  window.Comentarios = { guardarTexto, onChart, decorateGallery, load, toggle: () => toggle(), reposition };
 
   document.addEventListener("DOMContentLoaded", () => {
     buildPanel(); ensurePinsLayer();
     canvas = document.getElementById("tm-out"); if (canvas) canvas.addEventListener("click", onCanvasClick);
     const btn = document.getElementById("tm-comments"); if (btn) btn.addEventListener("click", () => toggle());
     load(); setInterval(load, 60000);
+    window.addEventListener("pagehide", guardarPendientes);
   });
 })();

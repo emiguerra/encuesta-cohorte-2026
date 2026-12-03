@@ -147,6 +147,9 @@
     const a = Math.abs(v), s = a >= 10 || !state.isPct ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, "").replace(".", ",");
     return sign + s;
   }
+  // en distribuciones (edades) el orden es el de la escala, no el del valor
+  const porEdad = list => state.P && isDistribution(state.P) ? [...list].sort((a, b) => (parseFloat(a.label) || 0) - (parseFloat(b.label) || 0)) : list;
+  const cifra = v => fmt(v) + (state.isPct && state.mode === "valor" ? "%" : "");
   const unitLabel = () => state.mode === "cambio" ? (state.isPct ? "puntos porcentuales" : "diferencia") : (state.isPct ? "%" : "n");
   function niceStep(span, target) {
     const raw = span / target, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
@@ -185,7 +188,7 @@
       const key = DatosEncuesta.baseOf(P.q); state.cmpN = {};
       c.years.forEach(y => { const q = (DatosEncuesta.data[y] || []).find(x => DatosEncuesta.baseOf(x) === key); state.cmpN[y] = q ? DatosEncuesta.profile(q).N : null; });
       state.meta.note = "";   // la unidad ya se explica en «cómo leer»; el n de cada año va en la leyenda
-      return [...c.series].sort((a, b) => val(b, last) - val(a, last)).slice(0, MAX_ITEMS).map(z => ({ label: z.label, value: 1, vals: z.values }));
+      return porEdad([...c.series].sort((a, b) => val(b, last) - val(a, last)).slice(0, MAX_ITEMS)).map(z => ({ label: z.label, value: 1, vals: z.values }));
     }
     if (state.mode === "cambio" && state.cmp) {
       const c = state.cmp, out = [];
@@ -198,7 +201,7 @@
         out.push({ label: z.label, value: z.values[b] - z.values[a] });
       });
       state.meta.note = ya ? `Diferencia ${ya} → ${yb}` : "";
-      return curate(out);
+      return porEdad(curate(out));
     }
     if (P.kind === "empty" || P.kind === "mixed") return [];
     state.meta.note = P.N ? `n = ${P.N}` : "";   // solo el N; la unidad (%/conteo) ya se explica en «cómo leer»
@@ -368,6 +371,7 @@
   function loadFreeText() {
     const k = freeKey(state.year, state.q);
     state.free = state.freeByQ[k] || ""; $("#tm-free").value = state.free;
+    if ($("#tm-free-status")) $("#tm-free-status").textContent = "";
     state.ftPos = state.ftPosByQ[k] || ""; state.ftAlign = state.ftAlignByQ[k] || "left";
     if (window._renderFtControls) window._renderFtControls();
   }
@@ -380,13 +384,19 @@
   }
   $("#tm-play").addEventListener("click", () => state.playing ? stopPlay() : startPlay());
   // texto libre: se guarda por pregunta y vista; al escribir, el slide se rediagrama solo (ver freeLayout)
-  $("#tm-free").addEventListener("input", e => { state.free = e.target.value; if (state.q) state.freeByQ[freeKey(state.year, state.q)] = state.free; });
+  const shareFreeText = () => { if (state.q && window.Comentarios) window.Comentarios.guardarTexto(state.year, state.q, state.mode, { texto: state.free, pos: state.ftPos, align: state.ftAlign }); };
+  $("#tm-free").addEventListener("input", e => { state.free = e.target.value; if (state.q) { state.freeByQ[freeKey(state.year, state.q)] = state.free; shareFreeText(); } });
+  // lo que llega del Sheet (cada lectura de comentarios); la clave es la misma que freeKey
+  window.TextoLibre = { aplicar(m) {
+    m.forEach((v, k) => { state.freeByQ[k] = v.texto; state.ftPosByQ[k] = v.pos; state.ftAlignByQ[k] = v.align; });
+    if (state.q && m.has(freeKey(state.year, state.q)) && document.activeElement !== $("#tm-free")) loadFreeText();
+  } };
   /* Controles del texto libre: posición del bloque en la slide (grilla 3×3) y alineación de líneas.
      El loop de dibujo (tick) redibuja solo, así que basta con actualizar el estado. */
   (function ftControls() {
     const box = $("#tm-free-align"); if (!box) return;
     const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-    const save = () => { if (!state.q) return; const fk = freeKey(state.year, state.q); state.ftPosByQ[fk] = state.ftPos; state.ftAlignByQ[fk] = state.ftAlign; };
+    const save = () => { if (!state.q) return; const fk = freeKey(state.year, state.q); state.ftPosByQ[fk] = state.ftPos; state.ftAlignByQ[fk] = state.ftAlign; if (state.free.trim()) shareFreeText(); };
 
     const grid = mk("div", "tm-fa-grid"); grid.setAttribute("role", "group"); grid.setAttribute("aria-label", "Posición del texto en la slide");
     ["tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br"].forEach(p => {
@@ -774,18 +784,18 @@
       const nb = [g.pts[i - 1], g.pts[i + 1]].filter(Boolean), avg = nb.length ? nb.reduce((a, q) => a + q.y, 0) / nb.length : p.y + 1;
       let dir = p.y <= avg ? -1 : 1;
       if (dir > 0 && p.y > g.b.y1 - FS() * 3) dir = -1;
-      dot(c, P, p.x, p.y); pill(c, P, p.x, p.y, fmt(p.v.cur), dir, cartLW());
+      dot(c, P, p.x, p.y); pill(c, P, p.x, p.y, cifra(p.v.cur), dir, cartLW());
     });
   }
   function overPaleta(c, P) {
     const g = cartGeo();
     axes(c, P, g);
-    g.pts.forEach(p => { dot(c, P, p.x, p.y); pill(c, P, p.x, p.y, fmt(p.v.cur), dirOf(p.v), cartLW() * 1.25 + sigCss("paleta")); });
+    g.pts.forEach(p => { dot(c, P, p.x, p.y); pill(c, P, p.x, p.y, cifra(p.v.cur), dirOf(p.v), cartLW() * 1.25 + sigCss("paleta")); });
   }
   function overBarras(c, P) {
     const g = cartGeo();
     axes(c, P, g);
-    g.pts.forEach(p => pill(c, P, p.x, p.y, fmt(p.v.cur), dirOf(p.v), sigCss("barras")));
+    g.pts.forEach(p => pill(c, P, p.x, p.y, cifra(p.v.cur), dirOf(p.v), sigCss("barras")));
   }
 
   /* =================== Comparar años: todos los años en UN gráfico =================== */
@@ -932,15 +942,9 @@
   }
   function mapFrame() {
     const m = mapLayout().map, { items, set } = mapItems();
-    // regiones: encuadra a la MASA de los datos (regiones que suman ≥90%), no a un outlier lejano (p. ej. Los
-    // Lagos con 2 personas estiraría todo Chile); comunas: toda la RM.
+    // regiones: encuadra todas las que tienen dato, también las lejanas con poca gente; comunas: toda la RM.
     let gb = (set || GEO.comuna).bounds;
-    if (set === GEO.region && items.length) {
-      const tot = items.reduce((a, o) => a + o.value, 0) || 1, srt = [...items].sort((a, b) => b.value - a.value);
-      const core = []; let acc = 0;
-      for (const o of srt) { core.push(o.com); acc += o.value; if (acc >= tot * 0.9) break; }
-      gb = boundsOf(core, 0.7);
-    }
+    if (set === GEO.region && items.length) gb = boundsOf(items.map(o => o.com), 0.08);
     const flat = (set || GEO.comuna).flat;
     const cosLat = flat ? 1 : Math.cos(gb.cy * Math.PI / 180);
     const spanX = (gb.hi[0] - gb.lo[0]) * cosLat, spanY = gb.hi[1] - gb.lo[1];
@@ -984,7 +988,10 @@
     c.lineJoin = "round"; c.lineCap = "round";
     // contexto: toda la RM con un hilo suave; los bordes ya calzan entre comunas (topología)
     c.strokeStyle = P.grid; c.lineWidth = 0.8;
-    set.shapes.forEach(com => { tracePath(c, com, f.proj); c.stroke(); });
+    // en el mapa de regiones, solo el contexto dentro del tramo con datos (más al sur, los fiordos se ven como rayones)
+    const tramo = set === GEO.region && L.withData.length ? boundsOf(L.withData.map(o => o.com), 0.02) : null;
+    const dentro = com => { if (!tramo) return true; const x = boundsOf([com], 0), mx = (x.lo[0] + x.hi[0]) / 2; return mx >= tramo.lo[0] && mx <= tramo.hi[0]; };
+    set.shapes.filter(dentro).forEach(com => { tracePath(c, com, f.proj); c.stroke(); });
     const ranked = [...L.withData].sort((a, b) => b.value - a.value);
     c.strokeStyle = P.ink; c.lineWidth = 1.5;
     ranked.forEach(o => { tracePath(c, o.com, f.proj); c.stroke(); });
@@ -1296,7 +1303,7 @@
       state.P = DatosEncuesta.profile(q); state.mode = "valor"; state.form = form;
       state.cmp = (state.P.kind !== "empty" && state.P.kind !== "mixed") ? DatosEncuesta.yearSeries(state.P) : null;
       if (colors) state.colors = colors;
-      state.noBg = false; state.free = opts.free || ""; state.chartOnly = false;
+      state.noBg = false; state.free = opts.free != null ? opts.free : (opts.title ? state.freeByQ[freeKey(year, q.pregunta)] || "" : ""); state.chartOnly = false;
       const fk = freeKey(year, q.pregunta);
       state.ftPos = opts.ftPos != null ? opts.ftPos : (state.ftPosByQ[fk] || "");
       state.ftAlign = opts.ftAlign != null ? opts.ftAlign : (state.ftAlignByQ[fk] || "left");
