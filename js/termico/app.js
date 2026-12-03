@@ -179,6 +179,8 @@
     const P = state.P;
     if (!P) return [];
     state.isPct = P.isPct;
+    const familia = P.q && P.q.familia, encabezado = anios => { if (state.meta.baseCrumb) state.meta.crumb = anios ? [anios, familia].filter(Boolean).join(" · ") : state.meta.baseCrumb; };
+    encabezado(null);
     /* Comparar años: las mismas opciones con un valor por año, en UN gráfico (no paneles separados).
        Categorías fijas: las 8 mayores del último año. v.cur pasa a ser un factor 0→1 (la animación de
        entrada); los valores reales viven en v.vals, uno por año. */
@@ -187,6 +189,7 @@
       const years = cmpYears(), idx = years.map(y => state.cmp.years.indexOf(y));
       const c = { years, series: state.cmp.series.map(z => ({ label: z.label, values: idx.map(i => z.values[i]) })).filter(z => z.values.some(v => v != null)) };
       const last = c.years.length - 1, val = (z, i) => z.values[i] == null ? -1 : z.values[i];
+      encabezado(years.join(" · "));
       // n_total por cada año comparado (se muestra en la leyenda, junto al color de ese año)
       const key = DatosEncuesta.baseOf(P.q); state.cmpN = {};
       c.years.forEach(y => { const q = (DatosEncuesta.data[y] || []).find(x => DatosEncuesta.baseOf(x) === key); state.cmpN[y] = q ? DatosEncuesta.profile(q).N : null; });
@@ -198,6 +201,7 @@
       const [ya, yb] = parAnios();
       const a = c.years.indexOf(ya), b = c.years.indexOf(yb);
       state.cambioYears = [ya, yb];
+      encabezado(`${ya} → ${yb}`);
       c.series.forEach(z => {
         if (z.values[a] != null && z.values[b] != null) out.push({ label: z.label, value: z.values[b] - z.values[a] });
       });
@@ -356,7 +360,7 @@
   const CMP_FORMS = ["barras", "paleta", "linea", "espiral"];  // en Comparar años: formas donde los años conviven sin taparse
   function availableForms() {
     const geo = state.P && geoMatch(state.P);
-    if (state.mode === "comparar") return CMP_FORMS.slice();
+    if (state.mode === "comparar") return geo ? [...CMP_FORMS, "mapa"] : CMP_FORMS.slice();
     return Object.keys(FORMS).filter(k => FORMS[k].geo ? !!geo : !(state.signed && FORMS[k].radial));
   }
   function renderControls() {
@@ -944,6 +948,7 @@
     paleta: { mask: maskCmpPaleta, over: overCmpPaleta },
     linea: { mask: maskCmpLinea, over: overCmpLinea },
     espiral: { mask: maskCmpEspiral, over: overCmpEspiral },
+    mapa: { mask: maskCmpMapa, over: overCmpMapa },
   };
 
   /* =================== Mapa de calor de comunas (RM) =================== */
@@ -956,18 +961,43 @@
   }
   // caja del mapa: deja espacio para la leyenda (columna a la derecha en apaisado, bloque abajo en vertical)
   // comunas reconocibles de la pregunta completa (ignora el recorte a 8 y el agregado «Otras comunas»)
+  let panel = null;   // en «Comparar años» se dibuja un mapa por año: { box, P, set, max, coms, year }
   function mapItems() {
-    const set = state.P && geoMatch(state.P);
+    const P = panel ? panel.P : state.P, set = panel ? panel.set : P && geoMatch(P);
     if (!set) return { items: [], max: 1, set: null };
-    const items = state.P.numeric.map(i => ({ label: i.label, value: DatosEncuesta.val(state.P, i), com: set.find(i.label) })).filter(o => o.com);
-    return { items, max: Math.max(1, ...items.map(o => o.value)), set };
+    const items = P.numeric.map(i => ({ label: i.label, value: DatosEncuesta.val(P, i), com: set.find(i.label) })).filter(o => o.com);
+    return { items, max: panel ? panel.max : Math.max(1, ...items.map(o => o.value)), set };
+  }
+  // un panel por año encendido, con la misma escala de color y el mismo encuadre para poder compararlos
+  function mapPanels() {
+    const set = state.P && geoMatch(state.P);
+    if (!set || !state.cmp) return [];
+    const key = DatosEncuesta.baseOf(state.P.q), b = chartBox(), years = cmpYears(), fila = W / H >= 1.2, gap = 24, n = years.length;
+    const w = fila ? (b.x1 - b.x0 - gap * (n - 1)) / n : b.x1 - b.x0, h = fila ? b.y1 - b.y0 : (b.y1 - b.y0 - gap * (n - 1)) / n;
+    const list = years.map((year, i) => {
+      const P = DatosEncuesta.profile((DatosEncuesta.data[year] || []).find(x => DatosEncuesta.baseOf(x) === key));
+      const x0 = b.x0 + (fila ? i * (w + gap) : 0), y0 = b.y0 + (fila ? 0 : i * (h + gap));
+      return { year, P, set, lado: !fila, box: { x0, y0: y0 + FS() * 1.8, x1: x0 + w, y1: y0 + h }, top: y0 };
+    });
+    const todo = list.flatMap(p => p.P.numeric.map(i => ({ value: DatosEncuesta.val(p.P, i), com: set.find(i.label) })).filter(o => o.com));
+    const max = Math.max(1, ...todo.map(o => o.value)), coms = [...new Set(todo.map(o => o.com))];
+    return list.map(p => ({ ...p, max, coms }));
+  }
+  function maskCmpMapa(c) { mapPanels().forEach(p => { panel = p; maskMapa(c); }); panel = null; }
+  function overCmpMapa(c, P) {
+    mapPanels().forEach(p => {
+      panel = p; overMapa(c, P);
+      c.fillStyle = P.ink; c.textAlign = "left"; c.textBaseline = "top"; c.font = `600 ${FS() * 1.2}px "Work Sans"`;
+      c.fillText(p.year, p.box.x0, p.top);
+    });
+    panel = null;
   }
   const mapFrac = (v, mx) => Math.max(0, Math.min(1, v / mx));
   function mapLayout() {
-    const b = chartBox(), land = W / H >= 1.25;
+    const b = panel ? panel.box : chartBox(), land = panel ? panel.lado : W / H >= 1.25;
     const withData = mapItems().items;
-    const legN = withData.length, fs = FS();
-    const legW = land ? Math.min(W * .32, 280) : 0, legH = land ? 0 : Math.min(b.y1 - b.y0, Math.ceil(legN / 2 + 1) * fs * 1.5);
+    const legN = panel ? Math.min(5, withData.length) : withData.length, fs = FS();
+    const legW = land ? Math.min(panel ? (b.x1 - b.x0) * .45 : W * .32, 280) : 0, legH = land ? 0 : Math.min(b.y1 - b.y0, Math.ceil(legN / 2 + 1) * fs * 1.5);
     const map = { x0: b.x0, y0: b.y0, x1: b.x1 - (land ? legW + 24 : 0), y1: b.y1 - (land ? 0 : legH + 10) };
     return { land, withData, fs, legW, legH, map, box: b };
   }
@@ -984,7 +1014,7 @@
     const m = mapLayout().map, { items, set } = mapItems();
     // regiones: encuadra todas las que tienen dato, también las lejanas con poca gente; comunas: toda la RM.
     let gb = (set || GEO.comuna).bounds;
-    if (set === GEO.region && items.length) gb = boundsOf(items.map(o => o.com), 0.08);
+    if (set === GEO.region && items.length) gb = boundsOf(panel ? panel.coms : items.map(o => o.com), 0.08);
     const flat = (set || GEO.comuna).flat;
     const cosLat = flat ? 1 : Math.cos(gb.cy * Math.PI / 180);
     const spanX = (gb.hi[0] - gb.lo[0]) * cosLat, spanY = gb.hi[1] - gb.lo[1];
@@ -1029,13 +1059,14 @@
     // contexto: toda la RM con un hilo suave; los bordes ya calzan entre comunas (topología)
     c.strokeStyle = P.grid; c.lineWidth = 0.8;
     // en el mapa de regiones, solo el contexto dentro del tramo con datos (más al sur, los fiordos se ven como rayones)
-    const tramo = set === GEO.region && L.withData.length ? boundsOf(L.withData.map(o => o.com), 0.02) : null;
+    const tramo = set === GEO.region && L.withData.length ? boundsOf(panel ? panel.coms : L.withData.map(o => o.com), 0.02) : null;
     const dentro = com => { if (!tramo) return true; const x = boundsOf([com], 0), mx = (x.lo[0] + x.hi[0]) / 2; return mx >= tramo.lo[0] && mx <= tramo.hi[0]; };
     set.shapes.filter(dentro).forEach(com => { tracePath(c, com, f.proj); c.stroke(); });
     const ranked = [...L.withData].sort((a, b) => b.value - a.value);
     c.strokeStyle = P.ink; c.lineWidth = 1.5;
     ranked.forEach(o => { tracePath(c, o.com, f.proj); c.stroke(); });
-    ranked.forEach((o, i) => {
+    const top = panel ? ranked.slice(0, 5) : ranked;   // lado a lado hay menos espacio: se numeran las 5 primeras
+    top.forEach((o, i) => {
       const [x, y] = labelPoint(o.com, f.proj);
       c.fillStyle = P.ink; c.beginPath(); c.arc(x, y, Math.max(7, fs * .58), 0, Math.PI * 2); c.fill();
       c.fillStyle = P.pillInk; c.font = `600 ${fs * .7}px "Work Sans"`; c.textAlign = "center"; c.textBaseline = "middle";
@@ -1044,12 +1075,12 @@
     c.restore();  // fin del clip del mapa; la leyenda va fuera
     // leyenda: en apaisado una columna a la derecha; si hay muchas, dos columnas
     const rowH = fs * 1.5, chip = fs * .72;
-    const cols = (!L.land && ranked.length > 6) ? 2 : 1;
+    const cols = (!L.land && top.length > 6) ? 2 : 1;
     const colW = (L.land ? L.legW : (L.box.x1 - L.box.x0)) / cols;
     const lx0 = L.land ? L.box.x1 - L.legW : L.box.x0, ly0 = L.land ? L.map.y0 + 4 : L.map.y1 + 14;
-    const perCol = Math.ceil(ranked.length / cols);
+    const perCol = Math.ceil(top.length / cols);
     c.textBaseline = "middle";
-    ranked.forEach((o, i) => {
+    top.forEach((o, i) => {
       const col = Math.floor(i / perCol), lx = lx0 + col * colW, ly = ly0 + (i - col * perCol) * rowH;
       c.fillStyle = P.ink; c.font = `500 ${fs * .8}px "Work Sans"`; c.textAlign = "left";
       c.fillText(String(i + 1), lx, ly + rowH / 2);
@@ -1103,7 +1134,8 @@
   function readingText() {
     const P = state.P; if (!P) return "";
     let a;
-    if (state.mode === "comparar") {
+    if (state.mode === "comparar" && state.form === "mapa") a = "Un mapa por año, misma escala; se numeran las 5 primeras zonas.";
+    else if (state.mode === "comparar") {
       a = "Cada color es un año. Si una respuesta no existe en algún año, aparece sin barra en ese año.";
     }
     else if (state.mode === "cambio") { const [ya, yb] = state.cambioYears || ["", ""]; a = `Diferencia porcentual entre ${ya} y ${yb} (en ${state.isPct ? "puntos porcentuales" : "estudiantes"}): sobre 0 subió, bajo 0 bajó.`; }
@@ -1133,7 +1165,7 @@
     c.font = `400 ${fr}px "Work Sans"`;
     let r = wrapText(c, readingText(), Math.min(maxW, W * .78));
     if (r.length > 2) r = [r[0], fitText(c, r.slice(1).join(" "), Math.min(maxW, W * .78))];
-    const legend = state.mode === "comparar" ? cmpYears() : null;
+    const legend = state.mode === "comparar" && state.form !== "mapa" ? cmpYears() : null;
     const y0 = pad + crumbFs + Math.min(W, H) * .025;
     const bottom = y0 + q.length * fq * 1.22 + (q.length ? fq * .25 : 0) + r.length * fr * 1.4 + (legend ? fr * 1.9 : 0);
     return { pad, y0, fq, fr, q, r, legend, bottom };
@@ -1273,8 +1305,9 @@
 
     // 1+2) fondo con campo líquido + capas térmicas: una por año en Comparar años (cada una de su color),
     // una por categoría si la paleta trae varios pares, o una sola
-    const layered = cmp || (D.layered && P.pairs.length > 1), nCmp = cmpYears().length;
-    const n = state.vis.length ? (cmp ? nCmp : layered ? state.vis.length : 1) : 0;
+    const porAnio = cmp && state.form !== "mapa";   // los mapas van lado a lado: una sola capa, color por valor
+    const layered = porAnio || (D.layered && P.pairs.length > 1), nCmp = cmpYears().length;
+    const n = state.vis.length ? (porAnio ? nCmp : layered ? state.vis.length : 1) : 0;
     const drawLayer = i => {
       mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.globalAlpha = 1;
       mctx.fillStyle = "#000"; mctx.fillRect(0, 0, mask.width, mask.height);
@@ -1289,9 +1322,9 @@
       ctx.drawImage(lastThermal = thermal.render({
         width: out.width, height: out.height, time, grain: .03,
         bg: P.bg, field: P.field, fieldAmt: state.form === "mapa" ? P.fieldAmt * .35 : P.fieldAmt, transparent: state.noBg,
-        layers: n, drawLayer, pair: i => cmp ? [yearColor(i), yearColor(i)] : P.pairs[(layered ? i : 0) % P.pairs.length],
+        layers: n, drawLayer, pair: i => porAnio ? [yearColor(i), yearColor(i)] : P.pairs[(layered ? i : 0) % P.pairs.length],
         sigma: cmp && state.form === "espiral" ? cmpSpiralGeo().sigmaC : sigmaFor(state.form), gain: THIN.has(state.form) ? 1.75 : 1.2, s1: .3,
-        grad: cmp ? { mode: 0, p: [0, 0, 1, 1] } : gradFor(state.form),
+        grad: porAnio ? { mode: 0, p: [0, 0, 1, 1] } : gradFor(state.form),
       }), 0, 0);
     } else if (!state.noBg) { ctx.fillStyle = P.bg; ctx.fillRect(0, 0, out.width, out.height); }
 
